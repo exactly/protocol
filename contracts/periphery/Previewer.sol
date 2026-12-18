@@ -572,9 +572,8 @@ contract Previewer {
       1e18 -
         (
           -int256(
-            memFloatingAssets < memFloatingAssetsAverage
-              ? market.dampSpeedDown()
-              : market.dampSpeedUp() * (block.timestamp - market.lastAverageUpdate())
+            (memFloatingAssets < memFloatingAssetsAverage ? market.dampSpeedDown() : market.dampSpeedUp()) *
+              (block.timestamp - market.lastAverageUpdate())
           )
         ).expWad()
     );
