@@ -1557,6 +1557,40 @@ contract PreviewerTest is Test {
     }
   }
 
+  function testFixedPoolsAndPreviewsWhenFloatingAssetsDecrease() external {
+    uint256 maturity = FixedLib.INTERVAL;
+    market.deposit(100 ether, address(this));
+    // let 9012 seconds go by so floatingAssetsAverage is equal to floatingDepositAssets
+    vm.warp(9012 seconds);
+    market.borrowAtMaturity(maturity, 10 ether, 15 ether, address(this), address(this));
+    // withdrawing makes floatingAssets lower than floatingAssetsAverage, so the average damps down
+    market.withdraw(50 ether, address(this), address(this));
+    uint256 withdrawTimestamp = block.timestamp;
+
+    uint256[4] memory elapsed = [uint256(1), 3, 10, 2 minutes];
+    for (uint256 i = 0; i < elapsed.length; ++i) {
+      vm.warp(withdrawTimestamp + elapsed[i]);
+      assertLt(market.floatingAssets(), market.floatingAssetsAverage());
+      uint256 floatingAssetsAverage = previewFloatingAssetsAverage(maturity);
+      uint256 fixedUtilization = uint256(10 ether).divWadUp(floatingAssetsAverage);
+
+      Previewer.FixedPool memory pool = previewer.exactly(address(this))[0].fixedPools[0];
+      assertEq(pool.utilization, fixedUtilization);
+      assertEq(
+        pool.minBorrowRate,
+        irm.fixedRate(maturity, market.maxFuturePools(), fixedUtilization, 0, fixedUtilization)
+      );
+      assertEq(
+        previewer.previewDepositAtMaturity(market, maturity, 1 ether).utilization,
+        uint256(10 ether).divWadUp(1 ether + floatingAssetsAverage)
+      );
+      assertEq(
+        previewer.previewBorrowAtMaturity(market, maturity, 1 ether).utilization,
+        uint256(11 ether).divWadUp(floatingAssetsAverage)
+      );
+    }
+  }
+
   function testExactlyReturningInterestRateModelData() external view {
     Previewer.MarketAccount[] memory data = previewer.exactly(address(this));
 
